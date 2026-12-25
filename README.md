@@ -22,3 +22,13 @@ Ejecutá `npm test`. Para habilitar las pruebas de interfaz, instalá LinkeDOM c
 Configurá Java 17, Python 3 y Android SDK Platform 36 con Build Tools 36.0.0. Usá `JAVA_HOME`, `PYTHON`, `ANDROID_SDK_ROOT` y `ANDROID_BUILD_TOOLS` para indicar esas herramientas. Definí `ANDROID_APK_ONLY=1` para generar solo APK y ejecutá `npm run build:android`. Los archivos generados quedan en `release/`. Para actualizar una instalación existente, indicá su directorio de firma con `ANDROID_SIGNING_DIR`.
 
 El código de SheetJS que se usa para importar y exportar planillas está acompañado por su licencia en `web/vendor/SHEETJS-LICENSE.txt`.
+
+## Códigos de producto
+
+En Inventario, abrí un producto y elegí Editar. Escribí un SKU propio, usá Generar para crear uno interno o Escanear para asociar un código existente. Guardá los cambios. Abrí la variante y elegí Etiqueta para descargar un PNG o imprimir desde la web. Para imprimir el SKU en Code 128 usá de 1 a 40 caracteres ASCII visibles, sin espacios en los extremos. Si hay varias variantes o el SKU no es imprimible, la etiqueta usa un identificador interno derivado de los IDs de producto y variante. Al recrear un producto con IDs nuevos, volvé a imprimir las etiquetas internas. Estos códigos no son GTIN registrados.
+
+En Inventario, Escanear abre la ficha para consultar o ajustar stock. Con permiso de edición se puede dar de alta un código desconocido. En una venta, cada lectura agrega una unidad al carrito. Si hay varias coincidencias se debe elegir una. Los QR deben contener el código exacto en texto, sin enlaces ni prefijos adicionales.
+
+La cámara requiere permiso y, en la web, HTTPS o localhost. También se admite escribir el código. El lector procesa las imágenes localmente, sin enviar fotos. La disponibilidad de las operaciones sin conexión sigue las reglas de acceso de la tienda.
+
+Para reconstruir el módulo local de ZXing y JsBarcode, ejecutá `sh scripts/barcodes/build.sh` desde la raíz. Las licencias se encuentran en `web/vendor`.

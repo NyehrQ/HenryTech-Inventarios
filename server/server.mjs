@@ -88,7 +88,7 @@ export function createService(options={}) {
     });
   }
   function sendWorkbook(res,bytes,name){res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'no-store'});res.end(Buffer.from(bytes));}
-  const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; img-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"};
+  const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Permissions-Policy':'camera=(self), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; img-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"};
   async function handle(req,res,isAdmin=false){
     for(const [k,v]of Object.entries(headers))res.setHeader(k,v);
     const origin=req.headers.origin;

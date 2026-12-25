@@ -30,7 +30,7 @@ async function boot({saved=null,native=true,debug=false}={}) {
     setInterval(){},setTimeout(){},clearTimeout(){},console
   });
   function module(values){const keys=Object.keys(values);return new vm.SyntheticModule(keys,function(){for(const key of keys)this.setExport(key,values[key]);},{context});}
-  const modules={'./account-delete-ui.mjs':module(await import('../web/account-delete-ui.mjs')),'./commercial-ui.mjs':module(commercialUI),'./pending-ui.mjs':module(pendingUI),'./reminders.mjs':module(reminders),'/shared/units.mjs':module(units),
+  const modules={'./codes.mjs':module(await import('../web/codes.mjs')),'./account-delete-ui.mjs':module(await import('../web/account-delete-ui.mjs')),'./commercial-ui.mjs':module(commercialUI),'./pending-ui.mjs':module(pendingUI),'./reminders.mjs':module(reminders),'/shared/units.mjs':module(units),
     './product-groups.mjs':module(groups),'./cost-ui.mjs':module(costs),'./cost-products.mjs':module(costProducts),'./stock-ui.mjs':module(stockUI),'./sales-reports.mjs':module(salesReports),'./yield-costs.mjs':module(yieldCosts),'/shared/shop-profiles.mjs':module(shopProfiles),'./shop-profile-ui.mjs':module(shopUI),'./suggestions.mjs':module(suggestions),
     '/shared/domain.mjs':module(domain),
     './storage.mjs':module({load:async()=>structuredClone(saved),save:async()=>{}}),

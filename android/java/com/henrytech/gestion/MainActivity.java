@@ -18,6 +18,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebChromeClient;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.util.Base64;
 import android.widget.LinearLayout;
@@ -37,6 +38,12 @@ import javax.crypto.spec.GCMParameterSpec;
 
 public class MainActivity extends Activity {
     private WebView web;
+    private PermissionRequest cameraRequest;
+    private void answerCamera(PermissionRequest request){
+        if(checkSelfPermission("android.permission.CAMERA")==android.content.pm.PackageManager.PERMISSION_GRANTED)
+            request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+        else request.deny();
+    }
     private SQLiteDatabase db;
     private byte[] pendingExport;
     private ValueCallback<Uri[]> pendingImport;
@@ -74,6 +81,23 @@ public class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & 2)!=0);
         web.addJavascriptInterface(new Bridge(),"HenryNative");
         web.setWebChromeClient(new WebChromeClient(){
+            @Override public void onPermissionRequest(PermissionRequest request){
+                Uri origin=request.getOrigin();
+                if(!"https".equals(origin.getScheme())||!HOST.equals(origin.getHost())||
+                   (origin.getPort()!=-1&&origin.getPort()!=443)||cameraRequest!=null||
+                   !java.util.Arrays.asList(request.getResources()).contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)){
+                    request.deny();return;
+                }
+                if(checkSelfPermission("android.permission.CAMERA")==android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    answerCamera(request);
+                else{
+                    cameraRequest=request;
+                    requestPermissions(new String[]{"android.permission.CAMERA"},82);
+                }
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request){
+                if(cameraRequest==request)cameraRequest=null;
+            }
             @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
                 if(pendingImport!=null)pendingImport.onReceiveValue(null);
                 pendingImport=callback;
@@ -157,7 +181,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void openExternal(String url){openBrowser(url);}
         @JavascriptInterface public void exportJson(String name,String value){if(value==null||value.length()>32000000)return;exportDocument(name,value.getBytes(StandardCharsets.UTF_8),"application/json");}
         @JavascriptInterface public void exportBase64(String name,String value,String mime){
-            if(value==null||value.length()>10000000||!("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".equals(mime)||"text/csv".equals(mime)))return;
+            if(value==null||value.length()>10000000||!("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".equals(mime)||"image/png".equals(mime)||"text/csv".equals(mime)))return;
             try{exportDocument(name,Base64.decode(value,Base64.DEFAULT),mime);}catch(Exception ignored){}
         }
     }
@@ -191,7 +215,8 @@ public class MainActivity extends Activity {
             }}catch(Exception ignored){}
         }
     }
-    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==81)scheduleStoredReminders(this);}
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==81)scheduleStoredReminders(this);
+        if(request==82&&cameraRequest!=null){answerCamera(cameraRequest);cameraRequest=null;}}
 
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);receiveGoogle(intent);}
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==43){if(pendingImport!=null){pendingImport.onReceiveValue(result==RESULT_OK&&data!=null&&data.getData()!=null?new Uri[]{data.getData()}:null);pendingImport=null;}return;}if(request==42){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&pendingExport!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){out.write(pendingExport);Toast.makeText(this,"Archivo exportado.",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"No se pudo exportar el archivo.",Toast.LENGTH_LONG).show();}}pendingExport=null;}}

@@ -30,3 +30,16 @@
 .delete-options .check { align-items: flex-start; margin: 9px 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
 .delete-options .check input { margin: 2px 0 0; flex: none; width: 18px; height: 18px; }
 .delete-options small { display: block; margin-top: 4px; }
+
+dialog.code-panel{width:min(94vw,480px);max-height:90dvh;padding:0;border:0;border-radius:18px;background:white;color:#164e40}
+.code-panel section,.code-panel form,.code-options{display:grid;gap:12px;min-width:0}
+.code-panel section{padding:16px}
+.code-panel video,.code-panel canvas{width:100%;max-height:48dvh;object-fit:contain}
+.code-panel video{border-radius:12px;background:#122c26}
+.code-panel video[hidden]{display:none}
+.code-panel button{overflow-wrap:anywhere}
+@media print{
+ body:has(.code-panel canvas)>:not(.code-panel),.code-panel .dialog-head,.code-panel button,.code-panel small{display:none!important}
+ dialog.code-panel{position:static;width:100%;max-height:none}
+ .code-panel::backdrop{background:transparent}
+}
