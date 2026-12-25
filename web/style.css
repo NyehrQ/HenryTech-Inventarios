@@ -43,3 +43,4 @@ dialog.code-panel{width:min(94vw,480px);max-height:90dvh;padding:0;border:0;bord
  dialog.code-panel{position:static;width:100%;max-height:none}
  .code-panel::backdrop{background:transparent}
 }
+.code-panel form[hidden]{display:none}

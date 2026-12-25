@@ -1,3 +1,4 @@
+import {packagedProduct} from './packaged-products.mjs';
 import {catalogWorkbook} from '../shared/catalog.mjs';
 import {findRecoveryBackup,weeklyFiles,readBackupState,ensureWeeklyBackups} from './weekly-backups.mjs';
 import {deletionRegistry} from './deletions.mjs';
@@ -131,6 +132,11 @@ export function createService(options={}) {
         const completion=token();
         transact(db,()=>{check(db.prepare('SELECT used FROM oauth WHERE id=?').get(flow.id)?.used===0,'Solicitud utilizada.');const e=email(identity.email);let u=db.prepare('SELECT * FROM users WHERE google_sub=?').get(identity.sub);if(!u){const existing=db.prepare('SELECT * FROM users WHERE email=?').get(e);check(!existing,'Esta cuenta ya usa correo y contraseña. Ingresá con ese método; no se vinculan identidades automáticamente.');u={id:randomUUID(),email:e,google_sub:identity.sub,created_at:Date.now()};db.prepare('INSERT INTO users(id,email,google_sub,verified,created_at) VALUES(?,?,?,1,?)').run(u.id,e,identity.sub,u.created_at);rememberAccount(db,u);}db.prepare('UPDATE oauth SET user_id=?,used=1,completion_hash=? WHERE id=?').run(u.id,hash(completion),flow.id);});return html(res,googleReturnHtml(flow.id,completion));}
       if(method==='POST'&&p==='/api/auth/google/exchange'){const d=await body(req);const f=db.prepare('SELECT * FROM oauth WHERE id=? AND secret_hash=? AND completion_hash=? AND expires>? AND used=1').get(d.id,hash(string(d.secret,100)),hash(string(d.ticket,100)),Date.now());check(f?.user_id,'Código incorrecto o vencido.');const result=transact(db,()=>{const u=db.prepare('SELECT * FROM users WHERE id=?').get(f.user_id);check(u,'Cuenta no disponible.');db.prepare('DELETE FROM oauth WHERE id=?').run(f.id);return session(u);});return json(res,result);}
+      if(method==='GET'&&p==='/api/packaged-product'){
+        user(req);
+        rate(req,60);
+        return json(res,await packagedProduct(url.searchParams.get('code')??''));
+      }
       if(method==='GET'&&p==='/api/me'){const u=user(req);const row=db.prepare('SELECT * FROM stores WHERE owner_id=?').get(u.id);return json(res,{user:{id:u.id,email:u.email,verified:!!u.verified},...(row?snapshot(row):{store:null,...onboardingOptions(u)})});}
       if(method==='POST'&&p==='/api/stores'){
         const owner=user(req),data=await body(req);

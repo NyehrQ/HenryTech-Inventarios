@@ -32,3 +32,9 @@ En Inventario, Escanear abre la ficha para consultar o ajustar stock. El lector 
 La cámara requiere permiso y, en la web, HTTPS o localhost. También se admite escribir el código. El lector procesa las imágenes localmente, sin enviar fotos. La disponibilidad de las operaciones sin conexión sigue las reglas de acceso de la tienda.
 
 Para reconstruir el módulo local de ZXing y JsBarcode, ejecutá `sh scripts/barcodes/build.sh` desde la raíz. Las licencias se encuentran en `web/vendor`.
+
+### Añadir por escaneo
+
+En Inventario elegí Añadir por escaneo. Si el producto ya existe, abrí su ficha para ajustar stock. Si falta, la central autenticada consulta por GTIN válido en [Open Food Facts](https://world.openfoodfacts.org/), [Open Beauty Facts](https://world.openbeautyfacts.org/) y [Open Products Facts](https://world.openproductsfacts.org/) hasta encontrar un nombre. Datos comunitarios bajo [ODbL](https://opendatacommons.org/licenses/odbl/). La cobertura varía. Solo se envía el código comercial a estos servicios, sin imágenes, precios ni datos de la tienda. Las ventas siguen usando exclusivamente el inventario.
+
+Confirmá nombre, categoría sugerida, unidad, precio y stock antes de guardar. Si falta el producto o la consulta falla, podés cargarlo manualmente con el código leído. Actualizá la central y el cliente juntos. En redes con proxy configurado por variables de entorno, usá Node 24 actualizado con NODE_USE_ENV_PROXY=1.

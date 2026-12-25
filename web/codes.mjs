@@ -1,3 +1,4 @@
+import {validGTIN} from '../shared/gtin.mjs';
 import {exportBinary} from './storage.mjs';
 
 export function variantCode(p,v){
@@ -95,9 +96,9 @@ function beep(){
   }catch{/* A muted or unavailable device must not block a sale. */}
 }
 
-export async function scan({products,select,assign}){
+export async function scan({products,select,assign,lookup,create}){
   prepareSound();
-  const el=panel('Escanear código'), body=el.querySelector('section');
+  const el=panel(create?'Añadir por escaneo':'Escanear código'), body=el.querySelector('section');
   body.innerHTML='<video muted playsinline></video><small role="status">Iniciando cámara…</small><form><input aria-label="Código" placeholder="Ingresá el código" maxlength="80" required autocomplete="off"><button>Usar código</button></form><div class="code-options"></div>';
   const video=body.querySelector('video'), status=body.querySelector('small'), options=body.querySelector('div');
   let stream,timer,pendingCode,stopped=false;
@@ -110,21 +111,43 @@ export async function scan({products,select,assign}){
   function hide(){if(document.hidden&&video.srcObject){stop();status.textContent='Cámara pausada. Volvé a abrir el lector para reanudar.'}}
   document.addEventListener('visibilitychange',hide);
   el.addEventListener('close',stop);
+  let busy=false;
+  async function offerProduct(code){
+    busy=true;
+    stop();
+    const form=body.querySelector('form');
+    form.hidden=true;
+    status.textContent='Buscando el producto en catálogos públicos…';
+    let result;
+    try{result=validGTIN(code)?await lookup(code):{product:null}}catch{result={unavailable:true}}
+    if(!el.open)return;
+    const item=result.product;
+    if(item){
+      beep();
+      status.textContent=item.name+' · '+code+' · '+item.source+' (ODbL)';
+    }else{
+      status.textContent=(result.unavailable?'No se pudo completar la consulta. Revisá la conexión.':'Código no reconocido.')+' '+code;
+    }
+    option(options,item?'Revisar y añadir':'Cargar manualmente',()=>{el.close();create(code,item)});
+    option(options,'Escanear otro',()=>{el.close();scan({products,select,lookup,create})});
+  }
   function read(raw){
+    if(busy)return;
     const code=raw.trim();
     if(assign&&pendingCode===code)return;
     pendingCode=null;
     options.replaceChildren();
     if(!code||code.length>80||/[\x00-\x1f]/.test(code)){
-      status.textContent='Código no válido. Probá con otro.';
+      status.textContent=create?'Código no reconocido. Probá con otro.':'Código no válido. Probá con otro.';
       return;
     }
     const found=matches(products(),code);
     function finish(fn){el.close();fn()}
     if(!found.length){
+      if(create)return offerProduct(code);
       status.textContent='Código sin registrar. Probá con otro.';
       if(assign){
-        status.textContent='Código sin registrar. Confirmá para asociarlo al producto.';
+        status.textContent='Código no reconocido. Confirmá para asociarlo al producto.';
         pendingCode=code;
         option(options,'Asociar '+code,()=>{stop();finish(()=>assign(code))});
       }
@@ -134,6 +157,11 @@ export async function scan({products,select,assign}){
     beep();
     body.querySelector('input').value=code;
     if(assign)return finish(()=>assign(code));
+    if(create&&found.length===1){
+      status.textContent='Ya está en tu inventario: '+found[0].p.name;
+      option(options,'Ver producto',()=>finish(()=>select(found[0])));
+      return;
+    }
     if(found.length===1)return finish(()=>select(found[0]));
     status.textContent='Elegí la variante';
     for(const item of found)option(options,item.p.name+' · '+item.v.name,()=>finish(()=>select(item)));
@@ -148,7 +176,7 @@ export async function scan({products,select,assign}){
     await video.play();
     const reader=new z.MultiFormatReader(), canvas=document.createElement('canvas');
     const ctx=canvas.getContext('2d',{willReadFrequently:true});
-    status.textContent='Centrá el código de barras o QR en la imagen.';
+    status.textContent=create?'Centrá el código del envase. Se consultarán catálogos públicos.':'Centrá el código de barras o QR en la imagen.';
     function frame(){
       if(stopped||!el.open||document.hidden)return stop();
       const scale=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight));
