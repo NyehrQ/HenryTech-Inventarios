@@ -72,11 +72,35 @@ export async function label(p,v){
   body.append(note);
 }
 
-export async function scan({products,select,create,assign}){
+// Unlock audio during the tap that opens the reader, before requesting the camera.
+let audio;
+function prepareSound(){
+  try{
+    audio??=new AudioContext();
+    if(audio.state!=='running')audio.resume().catch(()=>{});
+  }catch{/* Audio is optional on older WebViews. */}
+}
+function beep(){
+  if(!audio)return;
+  try{
+    const tone=audio.createOscillator(), gain=audio.createGain(), now=audio.currentTime;
+    tone.frequency.value=2350;
+    gain.gain.setValueAtTime(0,now);
+    gain.gain.linearRampToValueAtTime(0.12,now+0.005);
+    gain.gain.setValueAtTime(0.12,now+0.08);
+    gain.gain.linearRampToValueAtTime(0,now+0.1);
+    tone.connect(gain).connect(audio.destination);
+    tone.start(now);
+    tone.stop(now+0.1);
+  }catch{/* A muted or unavailable device must not block a sale. */}
+}
+
+export async function scan({products,select,assign}){
+  prepareSound();
   const el=panel('Escanear código'), body=el.querySelector('section');
   body.innerHTML='<video muted playsinline></video><small role="status">Iniciando cámara…</small><form><input aria-label="Código" placeholder="Ingresá el código" maxlength="80" required autocomplete="off"><button>Usar código</button></form><div class="code-options"></div>';
   const video=body.querySelector('video'), status=body.querySelector('small'), options=body.querySelector('div');
-  let stream,timer,stopped=false;
+  let stream,timer,pendingCode,stopped=false;
   function stop(){
     stopped=true; clearTimeout(timer);
     stream?.getTracks().forEach(t=>t.stop());
@@ -87,20 +111,32 @@ export async function scan({products,select,create,assign}){
   document.addEventListener('visibilitychange',hide);
   el.addEventListener('close',stop);
   function read(raw){
-    stop();
     const code=raw.trim();
+    if(assign&&pendingCode===code)return;
+    pendingCode=null;
     options.replaceChildren();
     if(!code||code.length>80||/[\x00-\x1f]/.test(code)){
-      status.textContent='Usá un código de 1 a 80 caracteres.';return;
+      status.textContent='Código no válido. Probá con otro.';
+      return;
     }
-    body.querySelector('input').value=code;
-    function finish(fn){el.close();fn()}
-    if(assign)return finish(()=>assign(code));
     const found=matches(products(),code);
+    function finish(fn){el.close();fn()}
+    if(!found.length){
+      status.textContent='Código sin registrar. Probá con otro.';
+      if(assign){
+        status.textContent='Código sin registrar. Confirmá para asociarlo al producto.';
+        pendingCode=code;
+        option(options,'Asociar '+code,()=>{stop();finish(()=>assign(code))});
+      }
+      return;
+    }
+    stop();
+    beep();
+    body.querySelector('input').value=code;
+    if(assign)return finish(()=>assign(code));
     if(found.length===1)return finish(()=>select(found[0]));
-    status.textContent=found.length?'Elegí la variante':'Código sin registrar';
+    status.textContent='Elegí la variante';
     for(const item of found)option(options,item.p.name+' · '+item.v.name,()=>finish(()=>select(item)));
-    if(!found.length&&create)option(options,'Crear producto con este código',()=>finish(()=>create(code)));
   }
   body.querySelector('form').onsubmit=e=>{e.preventDefault();e.stopPropagation();read(body.querySelector('input').value)};
   try{
@@ -125,7 +161,8 @@ export async function scan({products,select,create,assign}){
         try{result=reader.decode(new z.BinaryBitmap(new z.HybridBinarizer(new z.RGBLuminanceSource(gray,w,h))))}
         catch{/* No readable symbol in this frame. */}
       }
-      if(result)return read(result.getText());
+      if(result)read(result.getText());
+      if(stopped)return;
       timer=setTimeout(frame,250);
     }
     frame();

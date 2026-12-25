@@ -175,7 +175,6 @@ document.addEventListener('click',async e=>{
   else if(action==='scan-inventory')scan({
     products:()=>state.products,
     select:({p,v})=>productDetail(p.id,v.id),
-    create:writable()?code=>{productForm();$('#product-form [name=sku]').value=code}:null
   });
   else if(action==='barcode-label'){
     const p=state.products.find(p=>p.id===el.dataset.product);
@@ -187,7 +186,7 @@ document.addEventListener('click',async e=>{
       if(!input.value||input.value===code||confirm('¿Reemplazar el SKU actual? Las etiquetas con el SKU anterior dejarán de funcionar.'))input.value=code;
     };
     if(action==='generate-sku')assign(newCode(state.products));
-    else scan({assign});
+    else scan({products:()=>state.products,assign});
   }
   else if(action==='new-product')productForm();
   else if(action==='import-products')openProductImport({dialog,writable,existing:()=>state.products,onImport:commitImportedProducts,notify:toast,category:state.storeProfile?.category});
