@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {fixture} from './srs-fixture.mjs';
+import {applyCommand,emptyState,DAY} from '../shared/domain.mjs';
+import {ensureWeeklyBackups,weeklyFiles,readBackupState} from '../server/weekly-backups.mjs';
+import {writeCentralBackup} from '../server/backups.mjs';
+import {restoreIsolated} from '../server/restore.mjs';
+import {readProductFile,importCommands,rowsToProducts} from '../web/product-import.mjs';
+let serial=0;const cmd=(type,data)=>({id:'recovery-operation-'+(++serial),type,data,createdAt:Date.now()});
+function catalog(){let s=applyCommand(emptyState(),cmd('supply.save',{id:'catalog-supply',name:'Tela',unit:'m',costCents:1500,expectedVersion:0}));s=applyCommand(s,cmd('product.save',{id:'catalog-product',name:'Paño',category:'Telas',unit:'m',expectedVersion:0,variants:[{id:'catalog-variant',name:'Azul',priceCents:5000,stockMilli:10000,attributes:[{name:'Color',value:'Azul'}],recipe:[{supplyId:'catalog-supply',quantityMilli:2000}],extraCostCents:500,costing:{batchQuantity:10,fixedCosts:[{name:'Mano de obra',costCents:2000}]}}]}));s=applyCommand(s,cmd('sale.create',{id:'catalog-sale',lines:[{productId:'catalog-product',variantId:'catalog-variant',priceCents:5000,quantityMilli:1000}],delivery:'retiro'}));return s;}
+test('CA-35/36: últimas tres copias semanales, recuperación por correo solo catálogo y restauración aislada respeta bajas',async()=>{
+ const f=fixture();try{const ledger=path.join(f.dir,'current-deletions.jsonl');const {deletionRegistry}=await import('../server/deletions.mjs');const registry=deletionRegistry(ledger),owner=f.seed('owner',catalog()),now=Date.now();for(const days of [21,14,7,0])ensureWeeklyBackups(f.app.db,f.app.config.backupDir,{now:now-days*DAY,force:true});const files=weeklyFiles(f.app.config.backupDir);assert.equal(files.length,3);assert.equal(readBackupState(files[0].path).state.sales.length,1);const whole=writeCentralBackup(f.app.db,path.join(f.dir,'whole'));
+ // The production service writes the ledger before deleting. Keep the test's current ledger for isolated restore.
+ registry.record({id:owner.userId,email:'owner@example.test'},owner.storeId);assert.equal((await f.req('/api/account/delete',{confirm:'ELIMINAR'},owner.token)).status,200);assert.equal(f.app.db.prepare('SELECT count(*) n FROM users').get().n,0);
+ const generic=await f.req('/api/catalog/recovery-request',{email:'missing@example.test'});assert.equal(f.app.outbox.length,0);assert.deepEqual((await f.req('/api/catalog/recovery-request',{email:'owner@example.test'})).body,generic.body);const link=new URL(f.app.outbox[0].url);assert.equal((await f.req(link.pathname+link.search)).status,200);const download=await f.req('/api/catalog/recovery-download'+link.search);assert.equal(download.status,200);assert.equal((await f.req('/api/catalog/recovery-download'+link.search)).status,400);
+ const bytes=download.bytes,plan=await readProductFile({name:'catalog.xlsx',size:bytes.length,arrayBuffer:async()=>bytes});assert.equal(plan.products.length,1);assert.equal(plan.supplies.length,1);let imported=emptyState();for(const op of importCommands(imported,plan))imported=applyCommand(imported,op);assert.equal(imported.sales.length,0);assert.equal(imported.products[0].variants[0].recipe[0].supplyId,imported.supplies[0].id);assert.equal(imported.products[0].variants[0].costCents,3700);assert.notEqual(imported.products[0].id,'catalog-product');
+ const restored=restoreIsolated({backup:whole.path,currentLedger:ledger,destination:path.join(f.dir,'isolated')});assert.equal(restored.users,0);assert.equal(restored.stores,0);const db=new DatabaseSync(restored.file,{readOnly:true});assert.equal(db.prepare('SELECT count(*) n FROM sessions').get().n,0);db.close();assert.equal(f.app.db.prepare('SELECT count(*) n FROM users').get().n,0);
+ }finally{f.close();}
+});
+test('Aviso por correo: una vez por programación; cambios, cancelación y entrega invalidan el aviso anterior',async()=>{
+ const f=fixture();try{const state=catalog(),now=Date.now(),scheduledDate=new Date(now+DAY).toISOString().slice(0,10);state.shipments=[{id:'reminder-shipment',saleId:'catalog-sale',status:'preparando',scheduledDate,scheduledTime:'23:59',reminderEnabled:true,reminderChannel:'email',reminderAt:now-1}];const owner=f.seed('reminder',state);assert.equal(await f.app.runReminders(),1);assert.equal(await f.app.runReminders(),0);assert.equal(f.app.outbox.length,1);assert.equal(f.app.outbox[0].email,'reminder@example.test');state.shipments[0].scheduledTime='23:58';f.app.db.prepare('UPDATE stores SET state=? WHERE id=?').run(JSON.stringify(state),owner.storeId);assert.equal(await f.app.runReminders(),1);state.shipments[0].scheduledTime='23:57';state.shipments[0].status='cancelado';f.app.db.prepare('UPDATE stores SET state=? WHERE id=?').run(JSON.stringify(state),owner.storeId);assert.equal(await f.app.runReminders(),0);
+ }finally{f.close();}
+});
+test('Código numérico de unidad se conserva y muestra su medida asociada al importar',()=>{const products=rowsToProducts([['Producto','Unidad','Precio'],['Harina','2','500']]);assert.equal(products[0].unitCode,'2');assert.equal(products[0].unit,'kg');});

@@ -1,0 +1,43 @@
+import * as commercialUI from '../web/commercial-ui.mjs';
+import * as pendingUI from '../web/pending-ui.mjs';
+import * as reminders from '../web/reminders.mjs';
+import * as units from '../shared/units.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+import * as domain from '../shared/domain.mjs';
+import * as connection from '../web/connection.mjs';
+import * as productImport from '../web/product-import.mjs';
+import * as bulk from '../web/bulk-ui.mjs';
+import * as access from '../web/access.mjs';
+import * as groups from '../web/product-groups.mjs';
+import * as costs from '../web/cost-ui.mjs';
+import * as costProducts from '../web/cost-products.mjs';
+import * as stockUI from '../web/stock-ui.mjs';
+import * as salesReports from '../web/sales-reports.mjs';
+import * as yieldCosts from '../web/yield-costs.mjs';
+import * as shopProfiles from '../shared/shop-profiles.mjs';
+import * as shopUI from '../web/shop-profile-ui.mjs';
+import * as suggestions from '../web/suggestions.mjs';
+const library=process.env.HENRYTECH_UI_TEST_MODULE;
+test('Editar producto conserva costos y recetas y presenta variantes cerradas sin el cálculo de costos',{skip:!library},async()=>{
+  const {parseHTML}=await import(library),{document,window}=parseHTML('<html><body><div id="app"></div><dialog id="dialog"></dialog><div id="toast"></div></body></html>');
+  const dialog=document.querySelector('dialog');dialog.showModal=function(){this.open=true;};dialog.close=function(){this.open=false;};
+  const now=Date.now();let base=domain.emptyState(),saved;
+  base=domain.applyCommand(base,{id:'fixture-supply',type:'supply.save',data:{id:'supply-tela',expectedVersion:0,name:'Tela',unit:'m',costCents:100000}});
+  base=domain.applyCommand(base,{id:'fixture-product',type:'product.save',data:{id:'product-remera',name:'Remera',sku:'REM',category:'Indumentaria',unit:'un.',expectedVersion:0,variants:['S','M'].map((name,index)=>({id:'variant-'+index,name,priceCents:400000,stockMilli:10000,recipe:[{supplyId:'supply-tela',quantityMilli:1500}],extraCostCents:5000,costing:{batchQuantity:100,fixedCosts:[{name:'Mano de obra',costCents:2000000}]},attributes:[]}))}});
+  const original=structuredClone(base.products[0].variants),cache={api:'https://app.henrytech.com.ar',auth:{token:'fixture-token',user:{id:'fixture-user',email:'fixture@example.test',verified:true}},base,pending:[],store:{id:'fixture-store',name:'Prueba'},license:domain.license({trialEnd:now+domain.DAY},now),showCosts:false,lastTime:now};
+  window.HenryNative={trustedNow:()=>now};
+  class FormValues{constructor(form){this.values=[...form.querySelectorAll('input,select')].filter(el=>el.name&&!el.disabled&&(el.type!=='checkbox'||el.checked)).map(el=>[el.name,el.value]);}[Symbol.iterator](){return this.values[Symbol.iterator]();}}
+  const context=vm.createContext({window,document,FormData:FormValues,location:{origin:'https://app.henrytech.local',hostname:'app.henrytech.local'},Date,Math,JSON,URL,performance,crypto,structuredClone,TextEncoder,setInterval(){},setTimeout(){},clearTimeout(){},console});
+  function module(values){const names=Object.keys(values);return new vm.SyntheticModule(names,function(){for(const name of names)this.setExport(name,values[name]);},{context});}
+  const modules={'./account-delete-ui.mjs':module(await import('../web/account-delete-ui.mjs')),'./commercial-ui.mjs':module(commercialUI),'./pending-ui.mjs':module(pendingUI),'./reminders.mjs':module(reminders),'/shared/units.mjs':module(units),'/shared/domain.mjs':module(domain),'./access.mjs':module(access),'./product-import.mjs':module(productImport),'./bulk-ui.mjs':module(bulk),'./product-groups.mjs':module(groups),'./cost-ui.mjs':module(costs),'./cost-products.mjs':module(costProducts),'./stock-ui.mjs':module(stockUI),'./sales-reports.mjs':module(salesReports),'./yield-costs.mjs':module(yieldCosts),'/shared/shop-profiles.mjs':module(shopProfiles),'./shop-profile-ui.mjs':module(shopUI),'./suggestions.mjs':module(suggestions),'./connection.mjs':module({...connection,request:async()=>{throw new Error('Sin red de prueba');}}),'./storage.mjs':module({load:async()=>structuredClone(cache),save:async value=>saved=structuredClone(value)})};
+  const app=new vm.SourceTextModule(readFileSync(new URL('../web/app.mjs',import.meta.url),'utf8'),{context});await app.link(name=>modules[name]);await app.evaluate();
+  assert.equal(document.querySelectorAll('#inventory-list .product-group').length,1);assert.equal(document.querySelector('#inventory-list .product-group').hasAttribute('open'),false);
+  document.querySelector('[data-action=product]').click();document.querySelector('[data-action=edit-product]').click();
+  const form=document.querySelector('#product-form');assert.ok(form);assert.equal(form.querySelectorAll('.variant').length,2);assert.equal(form.querySelectorAll('.variant[open]').length,0);assert.equal(form.querySelector('[name=useRecipe]'),null);assert.equal(form.querySelector('[name=vcost]'),null);
+  form.querySelector('[name=name]').value='Remera actualizada';form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+  for(let i=0;i<30&&!saved;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(saved);assert.equal(saved.pending.length,1);const result=domain.replay(saved.base,saved.pending);assert.equal(result.conflicts.length,0);assert.equal(result.state.products[0].name,'Remera actualizada');assert.deepEqual(result.state.products[0].variants,original);
+});

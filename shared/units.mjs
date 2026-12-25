@@ -1,0 +1,4 @@
+export const UNITS=[['1','un.'],['2','kg'],['3','m'],['4','litro'],['5','par'],['6','prenda'],['7','docena'],['8','bolsa'],['9','caja'],['10','paquete'],['11','pack'],['12','bandeja'],['13','g'],['14','rollo'],['15','cono']];
+export function unitCodeFor(label){const normalized=String(label).trim().normalize('NFC').toLocaleLowerCase('es-AR'),known=UNITS.find(([,name])=>name===normalized);if(known)return known[0];let hash=2166136261;for(const char of normalized)hash=Math.imul(hash^char.codePointAt(0),16777619)>>>0;return '9'+String(hash).padStart(10,'0');}
+export function unitLabelFor(code){return UNITS.find(([id])=>id===code)?.[1]??'un.';}
+export function availableProductId(products,requested){let n=0,candidate=requested;while(products.some(p=>p.id===candidate)){n++;const suffix='-'+n;candidate=requested.slice(0,90-suffix.length)+suffix;}return candidate;}
