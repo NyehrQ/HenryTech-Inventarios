@@ -1,0 +1,32 @@
+# Configuración, datos y claves locales
+.env
+.env.*
+!.env.example
+data/
+backups/
+respaldos/
+.runtime/
+secrets/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.jks
+*.keystore
+*.pem
+*.key
+*.p12
+*.pfx
+signing.json
+central-url.txt
+
+# Herramientas locales y archivos generados
+node_modules/
+build/
+release/
+*.apk
+*.aab
+*.idsig
+*.log
+__pycache__/
+*.py[cod]
